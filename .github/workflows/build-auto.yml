@@ -331,7 +331,7 @@ jobs:
             ARCH=arm64 \
             LLVM=1 CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm \
             OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip \
-            CONFIG_RTL8821AU=m \
+            CONFIG_RTL8822B=y CONFIG_RTL8822BU=m \
             KCFLAGS="-Wno-error -Wno-unknown-warning-option -Wno-ignored-optimization-argument" \
             modules
           find "$PWD" -name "*.ko" -exec ls -la {} \;
