@@ -306,6 +306,23 @@ jobs:
           git clone --depth 1 "$OOT_REPO" oot
           cd oot
           echo "Building $(basename "$OOT_REPO") @ $OOT_BRANCH against prepared kernel..."
+          # android13-5.15 GKI backports the Linux 6.3-6.8 cfg80211 API: link_id
+          # in the key ops, 4-arg cfg80211_ch_switch_notify, wdev->links[],
+          # roam_info.links[]. The driver gates those paths on LINUX_VERSION_CODE,
+          # which reads 5.15 here, so it emits the old API and fails to compile.
+          # Pin LINUX_VERSION_CODE to 6.5 for ioctl_cfg80211.c ONLY (the sole file
+          # calling the version-sensitive cfg80211 API); all other files keep the
+          # 5.15 paths, since they compiled fine as-is.
+          python3 - <<'PY'
+          p = "os_dep/linux/ioctl_cfg80211.c"
+          s = open(p).read()
+          anchor = "#include <hal_data.h>\n"
+          assert anchor in s, "anchor '#include <hal_data.h>' not found"
+          inject = anchor + "\n/* GKI 5.15 backports the 6.3-6.8 cfg80211 API: pin version for this file only */\n#undef LINUX_VERSION_CODE\n#define LINUX_VERSION_CODE KERNEL_VERSION(6, 5, 0)\n"
+          s = s.replace(anchor, inject, 1)
+          open(p, "w").write(s)
+          print("patched ioctl_cfg80211.c: LINUX_VERSION_CODE -> 6.5")
+          PY
           # Invoke kbuild DIRECTLY (not the driver wrapper) and pin clang. The
           # rtl88xxau wrapper's `modules:` recipe drops CC, so kbuild fell back to
           # gcc, which cannot parse the kernel's KCFI/CFI/LTO flags. Calling kbuild
