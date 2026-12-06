@@ -300,20 +300,24 @@ jobs:
           OOT_REPO: ${{ github.event.inputs.oot_repo }}
           OOT_BRANCH: ${{ github.event.inputs.oot_branch }}
         run: |
+          set -e
           export PATH=$GITHUB_WORKSPACE/clang/bin:$PATH
           git clone --depth 1 -b "$OOT_BRANCH" "$OOT_REPO" oot || \
           git clone --depth 1 "$OOT_REPO" oot
           cd oot
           echo "Building $(basename "$OOT_REPO") @ $OOT_BRANCH against prepared kernel..."
-          # Most rtl88xxau Makefiles accept KSRC + cross vars
-          make -j$(nproc) \
-            KSRC="$GITHUB_WORKSPACE/ks/out" \
+          # Invoke kbuild DIRECTLY (not the driver wrapper) and pin clang. The
+          # rtl88xxau wrapper's `modules:` recipe drops CC, so kbuild fell back to
+          # gcc, which cannot parse the kernel's KCFI/CFI/LTO flags. Calling kbuild
+          # here with CC=clang on the command line guarantees clang is used.
+          make -j$(nproc) -C "$GITHUB_WORKSPACE/ks/out" M="$PWD" \
             ARCH=arm64 \
-            CROSS_COMPILE=aarch64-linux-gnu- \
-            LLVM=1 CC=clang LD=ld.lld \
-            || { echo "::warning::OOT build failed with LLVM; retrying with default toolchain"; \
-                 make -j$(nproc) KSRC="$GITHUB_WORKSPACE/ks/out" ARCH=arm64 || true; }
-          find . -name "*.ko" -exec ls -la {} \;
+            LLVM=1 CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm \
+            OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip \
+            CONFIG_RTL8821AU=m \
+            KCFLAGS="-Wno-error -Wno-unknown-warning-option -Wno-ignored-optimization-argument" \
+            modules
+          find "$PWD" -name "*.ko" -exec ls -la {} \;
 
       - name: Show module_layout CRC
         if: always()
